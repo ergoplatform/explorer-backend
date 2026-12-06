@@ -54,9 +54,9 @@ object EpochsIndexer {
 
     def sync: F[Unit] =
       for {
-        lastHeight  <- repos.epochInfoRepo.getLastHeight ||> trans.xa
         currentInfo <- network.getNodeInfo
-        epochInfo   <- repos.epochInfoRepo.getByEpochId(lastHeight / constants.EpochLength) ||> trans.xa
+        epochId      = currentInfo.parameters.height / constants.EpochLength
+        epochInfo   <- repos.epochInfoRepo.getByEpochId(epochId) ||> trans.xa
         _ <- epochInfo match {
                case Some(_) => trace"Epoch info at height ${currentInfo.fullHeight} already persist"
                case None =>

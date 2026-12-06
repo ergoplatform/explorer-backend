@@ -16,13 +16,11 @@ final class TokensBuildFromEip4[F[_]: Applicative] extends BuildFrom[F, SlotData
   private def tokensFrom(tx: ApiTransaction): Option[Token] = {
     val allowedTokenId = TokenId.fromStringUnsafe(tx.inputs.head.boxId.value)
     for {
-      out <- tx.outputs.toList.find(_.assets.map(_.tokenId).contains(allowedTokenId))
-      props  = TokenPropsParser.eip4Partial.parse(out.additionalRegisters)
-      assets = out.assets.filter(_.tokenId == allowedTokenId)
-      headAsset <- assets.headOption
-      assetAmount = assets.map(_.amount).sum
+      out <- tx.outputs.toList.find(_.assets.exists(_.tokenId == allowedTokenId))
+      props       = TokenPropsParser.eip4Partial.parse(out.additionalRegisters)
+      assetAmount = tx.outputs.toList.flatMap(_.assets.filter(_.tokenId == allowedTokenId)).map(_.amount).sum
     } yield Token(
-      headAsset.tokenId,
+      allowedTokenId,
       out.boxId,
       assetAmount,
       props.map(_.name),

@@ -76,13 +76,12 @@ object UOutputQuerySet extends QuerySet {
          |  o.ergo_tree,
          |  o.ergo_tree_template_hash,
          |  o.address,
-         |  o.additional_registers,
-         |  i.tx_id
+         |  o.additional_registers
          |from node_u_outputs o
          |left join node_u_inputs i on i.box_id = o.box_id
          |where i.box_id is null
          |offset $offset limit $limit
-         |""".stripMargin.query
+         |""".stripMargin.query[UOutput]
 
   def getAllByTxId(txId: TxId)(implicit lh: LogHandler): Query0[ExtendedUOutput] =
     sql"""
@@ -137,16 +136,13 @@ object UOutputQuerySet extends QuerySet {
         |  o.ergo_tree,
         |  o.ergo_tree_template_hash,
         |  o.address,
-        |  o.additional_registers,
-        |  i.tx_id
+        |  o.additional_registers
         |from node_u_outputs o
         |left join node_u_inputs i on i.box_id = o.box_id
-        |where o.tx_id in
-        | (select distinct on (t.id) t.id from node_u_transactions t
-        |    left join node_u_inputs ui on ui.tx_id = t.id
-        |    left join node_u_outputs uo on uo.tx_id = t.id
-        |    left join node_outputs o on o.box_id = ui.box_id
-        |    where uo.ergo_tree = $ergoTree or o.ergo_tree = $ergoTree)
+        |left join node_outputs co on co.box_id = o.box_id and co.main_chain = true
+        |where i.box_id is null
+        |  and co.box_id is null
+        |  and o.ergo_tree = $ergoTree
         |""".stripMargin.query[UOutput]
 
   def getAllByErgoTree(ergoTree: HexString)(implicit lh: LogHandler): Query0[ExtendedUOutput] =
@@ -208,7 +204,8 @@ object UOutputQuerySet extends QuerySet {
          |null
          |from node_u_outputs o
          |left join node_u_inputs i on i.box_id = o.box_id
-         |where i.box_id is null and o.ergo_tree = $ergoTree
+         |left join node_outputs co on co.box_id = o.box_id and co.main_chain = true
+         |where i.box_id is null and co.box_id is null and o.ergo_tree = $ergoTree
          |union all
          |select distinct on (o.box_id, o.global_index)
          |o.box_id,
@@ -228,8 +225,10 @@ object UOutputQuerySet extends QuerySet {
          |null
          |from node_outputs o
          |left join node_inputs i on o.box_id = i.box_id and i.main_chain = true
+         |left join node_u_inputs ui on o.box_id = ui.box_id
          |where o.main_chain = true
          |and i.box_id is null
+         |and ui.box_id is null
          |and o.ergo_tree = $ergoTree
          |) sub
          |""".stripMargin
@@ -266,14 +265,18 @@ object UOutputQuerySet extends QuerySet {
          |select count(distinct o.box_id)
          |from node_u_outputs o
          |left join node_u_inputs i on o.box_id = i.box_id
+         |left join node_outputs co on co.box_id = o.box_id and co.main_chain = true
          |where i.box_id is null
+         |and co.box_id is null
          |and o.ergo_tree = $ergoTree
-         |union
+         |union all
          |select count(distinct o.box_id)
          |from node_outputs o
          |left join node_inputs i on o.box_id = i.box_id and i.main_chain = true
+         |left join node_u_inputs ui on o.box_id = ui.box_id
          |where o.main_chain = true
          |and i.box_id is null
+         |and ui.box_id is null
          |and o.ergo_tree = $ergoTree
          |) sub
          |""".stripMargin.query[Int]

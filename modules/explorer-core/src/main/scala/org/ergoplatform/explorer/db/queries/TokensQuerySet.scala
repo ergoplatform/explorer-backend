@@ -1,5 +1,7 @@
 package org.ergoplatform.explorer.db.queries
 
+import cats.implicits._
+import doobie.{ConnectionIO, Update}
 import doobie.implicits._
 import doobie.refined.implicits._
 import doobie.util.fragment.Fragment
@@ -22,6 +24,20 @@ object TokensQuerySet extends QuerySet {
     "type",
     "decimals"
   )
+
+  def upsertMany(xs: List[Token]): ConnectionIO[Int] =
+    Update[Token](
+      s"""insert into $tableName (${fields.mkString(", ")})
+         |values (${fields.map(_ => "?").mkString(", ")})
+         |on conflict (token_id) do update set
+         |  box_id = excluded.box_id,
+         |  emission_amount = excluded.emission_amount,
+         |  name = excluded.name,
+         |  description = excluded.description,
+         |  type = excluded.type,
+         |  decimals = excluded.decimals
+         |""".stripMargin
+    ).updateMany(xs)
 
   def get(id: TokenId): Query0[Token] =
     sql"""
