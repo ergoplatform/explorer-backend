@@ -21,6 +21,8 @@ trait TokenRepo[D[_]] {
 
   def insertMany(tokens: List[Token]): D[Unit]
 
+  def upsertMany(tokens: List[Token]): D[Unit]
+
   def get(id: TokenId): D[Option[Token]]
 
   def getBySymbol(sym: TokenSymbol): D[List[Token]]
@@ -52,6 +54,8 @@ object TokenRepo {
     def insert(token: Token): ConnectionIO[Unit] = QS.insertNoConflict(token).void
 
     def insertMany(tokens: List[Token]): ConnectionIO[Unit] = QS.insertManyNoConflict(tokens).void
+
+    def upsertMany(tokens: List[Token]): ConnectionIO[Unit] = QS.upsertMany(tokens).void
 
     def get(id: TokenId): ConnectionIO[Option[Token]] = QS.get(id).option
 

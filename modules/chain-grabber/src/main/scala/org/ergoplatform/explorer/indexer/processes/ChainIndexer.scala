@@ -136,13 +136,13 @@ object ChainIndexer {
               }
         }
       info"Applying best block [$id] at height [$height]" >>
-      checkParentF >> getBlockInfo(parentId) >>= (scan(block, _)) >>= insertBlock >>= (_ => markAsMain(id, height))
+      checkParentF >> getBlockInfo(parentId) >>= (scan(block, _)) >>= (insertBlock(_, isBest = true)) >>= (_ => markAsMain(id, height))
     }
 
     private def applyOrphanedBlock(block: ApiFullBlock): F[Unit] =
       if (settings.writeOrphans)
         info"Applying orphaned block [${block.header.id}] at height [${block.header.height}]" >>
-        getBlockInfo(block.header.parentId) >>= (scan(block, _) >>= insertBlock)
+        getBlockInfo(block.header.parentId) >>= (scan(block, _) >>= (insertBlock(_, isBest = false)))
       else
         info"Skipping orphaned block [${block.header.id}] at height [${block.header.height}]"
 
@@ -164,8 +164,19 @@ object ChainIndexer {
                 val parentHeight = block.height - 1
                 InconsistentNodeView(s"Failed to pull best block [$parentId] at height [$parentHeight]").raise[F, Unit]
             }
-      } >> markAsMain(block.id, block.height) >> updateBlockInfo(block.parentId, block.id)
+      } >> markAsMain(block.id, block.height) >> updateBlockInfo(block.parentId, block.id) >> refreshBlockTokens(block)
     }
+
+    private def refreshBlockTokens(block: Header): F[Unit] =
+      network.getFullBlockById(block.id).flatMap {
+        case Some(fullBlock) =>
+          getBlockInfo(block.parentId) >>= (scan(fullBlock, _)) >>= { flat =>
+            if (flat.tokens.nonEmpty) repos.tokens.upsertMany(flat.tokens) ||> trans.xa
+            else unit[F]
+          }
+        case None =>
+          warn"Could not fetch promoted block [${block.id}] at height [${block.height}] to refresh token records"
+      }
 
     private def scan(apiFullBlock: ApiFullBlock, prevBlockInfoOpt: Option[BlockStats]): F[FlatBlock] =
       SlotData(apiFullBlock, prevBlockInfoOpt).intoF[F, FlatBlock]
@@ -231,7 +242,7 @@ object ChainIndexer {
       repos.inputs.updateChainStatusByHeaderId(blockId, mainChain) >>
       repos.dataInputs.updateChainStatusByHeaderId(blockId, mainChain)
 
-    private def insertBlock(block: FlatBlock): F[Unit] = {
+    private def insertBlock(block: FlatBlock, isBest: Boolean): F[Unit] = {
       val insertAll =
         repos.headers.insert(block.header) >>
         (if (settings.indexes.blockStats) repos.blocksInfo.insert(block.info) else unit[D]) >>
@@ -243,7 +254,7 @@ object ChainIndexer {
         repos.outputs.insertMany(block.outputs) >>
         repos.assets.insertMany(block.assets) >>
         (if (settings.indexes.boxRegisters) repos.registers.insertMany(block.registers) else unit[D]) >>
-        repos.tokens.insertMany(block.tokens) >>
+        (if (isBest) repos.tokens.upsertMany(block.tokens) else repos.tokens.insertMany(block.tokens)) >>
         (if (settings.indexes.boxRegisters) repos.constants.insertMany(block.constants) else unit[D])
       insertAll ||> trans.xa
     }
