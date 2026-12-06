@@ -42,7 +42,8 @@ class TokenAndUOutputRepoSpec extends AnyFlatSpec with should.Matchers with Real
 
   "UOutputRepo" should "preserve equal confirmed/unconfirmed counts with UNION ALL and exclude stale mempool duplicates" in {
     withLiveRepos[ConnectionIO] { (headerRepo, txRepo, outRepo, _, uTxRepo, uInRepo, uOutRepo) =>
-      forSingleInstance(hexStringRGen.flatMap(hex => addressGen.map(_ -> hex))) { case (address, ergoTree) =>
+      forSingleInstance(addressGen) { address =>
+        val ergoTree = sellOrderErgoTree
         forSingleInstance(`unconfirmedTransactionWithUInput&UOutputGen`(address, ergoTree)) {
           case (spentConfirmed, liveUOut, uIn, uTx, header, tx) =>
             val liveConfirmed = spentConfirmed.copy(boxId = boxIdGen.sample.get)
