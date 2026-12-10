@@ -30,7 +30,7 @@ object UAssetQuerySet extends QuerySet {
          |  t.type
          |from node_u_assets a
          |left join tokens t on a.token_id = t.token_id
-         |where box_id = $boxId
+         |where a.box_id = $boxId
          |""".stripMargin.query[ExtendedUAsset]
 
   def getAllByBoxIds(boxIds: NonEmptyList[BoxId])(implicit lh: LogHandler): Query0[ExtendedUAsset] =
