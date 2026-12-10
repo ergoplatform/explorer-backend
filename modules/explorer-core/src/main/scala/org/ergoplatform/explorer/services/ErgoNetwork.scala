@@ -7,12 +7,11 @@ import cats.syntax.parallel._
 import io.chrisdavenport.log4cats.Logger
 import io.chrisdavenport.log4cats.slf4j.Slf4jLogger
 import org.ergoplatform.ErgoLikeTransaction
-import org.ergoplatform.explorer.Err.RequestProcessingErr.NetworkErr.InvalidTransaction
 import org.ergoplatform.explorer.protocol.models.{ApiFullBlock, ApiNodeInfo, ApiTransaction}
 import org.ergoplatform.explorer.protocol.ergoInstances._
 import org.ergoplatform.explorer.settings.NetworkSettings
 import org.ergoplatform.explorer.{BlockId, UrlString}
-import org.http4s.Status.InternalServerError
+import io.circe.Json
 import org.http4s.circe.CirceEntityDecoder._
 import org.http4s.circe.CirceEntityEncoder._
 import org.http4s.client.Client
@@ -20,7 +19,6 @@ import org.http4s.{Method, Request, Status, Uri}
 import tofu.Tries
 import tofu.syntax.handle._
 import tofu.syntax.monadic._
-import tofu.syntax.raise._
 
 /** A service providing an access to the Ergo network.
   */
@@ -48,7 +46,7 @@ trait ErgoNetwork[F[_]] {
 
   /** Submit a transaction to the network.
     */
-  def submitTransaction(tx: ErgoLikeTransaction): F[Unit]
+  def submitTransaction(tx: ErgoLikeTransaction): F[SubmissionOutcome]
 }
 
 object ErgoNetwork {
@@ -119,25 +117,16 @@ object ErgoNetwork {
         go(0, List())
       }
 
-    def submitTransaction(tx: ErgoLikeTransaction): F[Unit] =
-      pool.getAll.flatMap {
-        _.parTraverse { url =>
-          client
-            .status(
-              Request[F](
-                Method.POST,
-                Uri.unsafeFromString(s"$url/transactions")
-              ).withEntity(tx)
-            )
-            .handleWith[Throwable] { e =>
-              log.error(e)(s"Failed to submit transaction{id=${tx.id} to node{url=$url") as InternalServerError
-            }
-        }
-          .flatMap { res =>
-            if (res.exists(_.responseClass == Status.ClientError))
-              InvalidTransaction(tx.id).raise
-            else ().pure[F]
-          }
+    def submitTransaction(tx: ErgoLikeTransaction): F[SubmissionOutcome] =
+      pool.getAll.flatMap { nodes =>
+        val inputIds = tx.inputs.map(_.boxId.toSeq)
+        val invalid = inputIds.isEmpty || tx.outputCandidates.isEmpty || inputIds.distinct.size != inputIds.size
+        nodes.parTraverse { url =>
+          val req = Request[F](Method.POST, Uri.unsafeFromString(s"$url/transactions")).withEntity(tx)
+          SubmissionOutcome.observe(client.run(req).use { response =>
+            response.as[Json].map(SubmissionOutcome.fromPeer(response.status, _, tx.id, invalid))
+          })
+        }.map(results => SubmissionOutcome.combine(results.toList))
       }
 
     private def updateView: F[Unit] =

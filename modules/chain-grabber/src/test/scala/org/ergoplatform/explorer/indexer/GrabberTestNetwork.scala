@@ -21,7 +21,7 @@ final class GrabberTestNetwork[F[_]: Applicative](val source: Source)
 
   def getUnconfirmedTransactions: F[List[ApiTransaction]] = ???
 
-  def submitTransaction(tx: ErgoLikeTransaction): F[Unit] = ???
+  def submitTransaction(tx: ErgoLikeTransaction): F[org.ergoplatform.explorer.services.SubmissionOutcome] = ???
 
   def getNodeInfo: F[ApiNodeInfo] = ???
 }
