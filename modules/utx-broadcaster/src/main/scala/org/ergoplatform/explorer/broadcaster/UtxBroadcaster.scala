@@ -37,15 +37,18 @@ final class UtxBroadcaster[F[_]: Timer: Sync: Logger](
     Stream
       .eval(Ref.of(0))
       .flatTap { count =>
-        repo.getAll.evalMap { tx =>
+        repo.claims.evalMap { claim =>
+          val tx = claim.tx
           log.info(s"Broadcasting transaction ${tx.id}") >>
           count.update(_ + 1) >>
-          network
+          (network
             .submitTransaction(tx)
             .recoverWith { case _: InvalidTransaction =>
               log.info(s"Transaction ${tx.id} was invalidated")
             } >>
-          repo.delete(tx.id)
+          claim.acknowledge).onError { case _ =>
+            claim.release.attempt.void
+          }
         }
       }
       .flatMap { cRef =>
