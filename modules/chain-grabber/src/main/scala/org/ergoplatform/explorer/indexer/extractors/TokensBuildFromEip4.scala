@@ -18,7 +18,7 @@ final class TokensBuildFromEip4[F[_]: Applicative] extends BuildFrom[F, SlotData
     for {
       out <- tx.outputs.toList.find(_.assets.map(_.tokenId).contains(allowedTokenId))
       props  = TokenPropsParser.eip4Partial.parse(out.additionalRegisters)
-      assets = out.assets.filter(_.tokenId == allowedTokenId)
+      assets = tx.outputs.toList.flatMap(_.assets).filter(_.tokenId == allowedTokenId)
       headAsset <- assets.headOption
       assetAmount = assets.map(_.amount).sum
     } yield Token(
