@@ -187,7 +187,7 @@ object HeaderQuerySet extends QuerySet {
            |  d,
            |  votes,
            |  main_chain
-           |from node_headers
+           |from node_headers where main_chain = true
            |""".stripMargin
     (q ++ ord ++ lim).query[Header]
   }
