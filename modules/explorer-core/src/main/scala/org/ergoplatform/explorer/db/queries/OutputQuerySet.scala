@@ -404,8 +404,8 @@ object OutputQuerySet extends QuerySet {
         s"""
            |select coalesce(cast(sum(o.value) as decimal), 0)
            |from node_outputs o
-           |join node_inputs i on o.box_id = i.box_id
-           |where i.box_id is null and o.timestamp >= $ts and o.address <> '$genesisAddress'
+           |left join node_inputs i on o.box_id = i.box_id and i.main_chain = true
+           |where o.main_chain = true and i.box_id is null and o.timestamp >= $ts and o.address <> '$genesisAddress'
            |""".stripMargin
       )
       .query[BigDecimal]
