@@ -7,7 +7,7 @@ import org.ergoplatform.{ErgoLikeTransaction, explorer}
 import org.ergoplatform.explorer.indexer.GrabberTestNetwork.Source
 import org.ergoplatform.explorer.protocol.models.{ApiFullBlock, ApiNodeInfo, ApiTransaction}
 
-final class GrabberTestNetwork[F[_]: Applicative](val source: Source)
+final class GrabberTestNetwork[F[_]: Applicative](val source: Source, nodeInfo: => ApiNodeInfo = ???)
   extends ErgoNetwork[F] {
 
   def getBestHeight: F[Int] =
@@ -23,7 +23,7 @@ final class GrabberTestNetwork[F[_]: Applicative](val source: Source)
 
   def submitTransaction(tx: ErgoLikeTransaction): F[Unit] = ???
 
-  def getNodeInfo: F[ApiNodeInfo] = ???
+  def getNodeInfo: F[ApiNodeInfo] = nodeInfo.pure[F]
 }
 
 object GrabberTestNetwork {
