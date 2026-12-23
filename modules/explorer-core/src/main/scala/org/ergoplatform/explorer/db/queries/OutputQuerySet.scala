@@ -867,7 +867,7 @@ object OutputQuerySet extends QuerySet {
     lh: LogHandler
   ): Query0[ExtendedOutput] =
     sql"""
-         |select distinct on (o.box_id, o.creation_height)
+         |select distinct on (h.height, o.box_id)
          |  o.box_id,
          |  o.tx_id,
          |  o.header_id,
@@ -886,7 +886,8 @@ object OutputQuerySet extends QuerySet {
          |from node_outputs o
          |left join node_inputs i on o.box_id = i.box_id and i.main_chain = true
          |left join node_headers h on h.id = o.header_id
-         |where o.ergo_tree_template_hash = $templateHash
+         |where o.main_chain = true
+         |  and o.ergo_tree_template_hash = $templateHash
          |  and h.height >= $minHeight
          |  and h.height <= $maxHeight
          |order by h.height asc
@@ -896,7 +897,7 @@ object OutputQuerySet extends QuerySet {
     implicit lh: LogHandler
   ): Query0[Output] =
     sql"""
-         |select distinct on (o.box_id, o.creation_height)
+         |select distinct on (h.height, o.box_id)
          |  o.box_id,
          |  o.tx_id,
          |  o.header_id,
@@ -913,6 +914,7 @@ object OutputQuerySet extends QuerySet {
          |  o.main_chain
          |from node_outputs o
          |left join node_inputs i on o.box_id = i.box_id and i.main_chain = true
+         |left join node_headers h on h.id = o.header_id
          |where o.main_chain = true
          |  and i.box_id is null
          |  and o.ergo_tree_template_hash = $templateHash
